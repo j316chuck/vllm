@@ -1650,7 +1650,14 @@ class Scheduler(SchedulerInterface):
                 # In this case, we use is_finished() to check.
                 continue
 
-            req_index = model_runner_output.req_id_to_index[req_id]
+            req_index = model_runner_output.req_id_to_index.get(req_id)
+            if req_index is None:
+                if request.async_tokens_to_discard == 0:
+                    raise RuntimeError(
+                        f"Missing model output for scheduled request {req_id}"
+                    )
+                request.async_tokens_to_discard -= 1
+                continue
             generated_token_ids = (
                 sampled_token_ids[req_index] if sampled_token_ids else []
             )
