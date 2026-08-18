@@ -100,6 +100,28 @@ def test_abort():
         assert req.num_output_tokens == abort_order_copy.index(i)
 
 
+def test_reset_prefix_cache_discards_missing_inflight_output():
+    scheduler = create_scheduler(async_scheduling=True, enable_prefix_caching=True)
+    (request,) = create_requests(num_requests=1, max_tokens=20)
+    scheduler.add_request(request)
+
+    stale_scheduler_output = scheduler.schedule()
+    assert scheduler.reset_prefix_cache(reset_running_requests=True)
+    assert request.async_tokens_to_discard == 1
+
+    stale_model_output = _make_model_runner_output(stale_scheduler_output)
+    stale_model_output.req_ids.clear()
+    stale_model_output.req_id_to_index.clear()
+    stale_model_output.sampled_token_ids.clear()
+    scheduler.update_from_output(stale_scheduler_output, stale_model_output)
+    assert request.async_tokens_to_discard == 0
+
+    resumed_scheduler_output = scheduler.schedule()
+    resumed_model_output = _make_model_runner_output(resumed_scheduler_output)
+    scheduler.update_from_output(resumed_scheduler_output, resumed_model_output)
+    assert request.num_output_tokens == 1
+
+
 def test_preempt():
     scheduler = create_scheduler(async_scheduling=True)
     requests = create_requests(num_requests=10, max_tokens=20)
